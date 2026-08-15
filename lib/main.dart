@@ -2,21 +2,33 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import 'core/database/database_helper.dart';
 import 'features/pos/presentation/screens/pos_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 🔴 سطر مؤقت لحذف قاعدة البيانات القديمة المكسورة مرة واحدة
   if (kIsWeb) {
-    databaseFactory = databaseFactoryFfiWeb;
+    // للويب لا يلزم الحذف بالطريقة هذه
   } else if (defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.linux ||
       defaultTargetPlatform == TargetPlatform.macOS) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+  }
+
+  try {
+    final dbPath = await getDatabasesPath();
+    await deleteDatabase(join(dbPath, 'pos_database.db'));
+    
+    final db = await DatabaseHelper.instance.database;
+    debugPrint('🟢 تم إعادة إنشاء قاعدة البيانات بنجاح: ${db.path}');
+  } catch (e) {
+    debugPrint('🔴 خطأ أثناء التهيئة: $e');
   }
 
   runApp(
@@ -34,19 +46,15 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'نقطة البيع (POS)',
-      
-      // إعدادات اللغة العربية والاتجاه من اليمين لليسار (RTL)
       locale: const Locale('ar', 'AE'),
       supportedLocales: const [
         Locale('ar', 'AE'),
       ],
-      // 🟢 تم حذف const من القائمة التالية لإزالة أخطاء Compiler
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-
       theme: ThemeData(
         primarySwatch: Colors.blue,
         useMaterial3: true,
