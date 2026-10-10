@@ -22,7 +22,7 @@ The source currently includes:
 
 ## Important limitations
 
-This repository should be treated as a work in progress, not a production-ready POS system. The source still needs end-to-end testing and review of inventory validation, duplicate barcodes, invoice totals, database migration, platform-specific database support, and error handling. The current implementation does not yet demonstrate multi-device synchronization or a cloud backend.
+This repository should be treated as a work in progress, not a production-ready POS system. The checkout code now rejects invalid sale-line data and prevents selling more units than are in stock; the database transaction is intended to roll back the invoice and all stock changes if any line fails. Duplicate barcode inserts now fail instead of replacing an existing product row. These safeguards still need automated and end-to-end testing. Invoice-total consistency, database migration, platform-specific database support, and broader error handling also need review. The current implementation does not yet demonstrate multi-device synchronization or a cloud backend.
 
 A destructive startup instruction that deleted `pos_database.db` at every launch has been removed. The app should now open the existing local database instead of intentionally erasing it on startup. This change has been committed but has not been runtime-tested in this review.
 
