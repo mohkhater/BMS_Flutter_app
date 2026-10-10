@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'core/database/database_helper.dart';
@@ -11,7 +10,7 @@ import 'features/pos/presentation/screens/pos_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 🔴 سطر مؤقت لحذف قاعدة البيانات القديمة المكسورة مرة واحدة
+  // Configure the database factory for desktop platforms.
   if (kIsWeb) {
     // للويب لا يلزم الحذف بالطريقة هذه
   } else if (defaultTargetPlatform == TargetPlatform.windows ||
@@ -22,13 +21,10 @@ void main() async {
   }
 
   try {
-    final dbPath = await getDatabasesPath();
-    await deleteDatabase(join(dbPath, 'pos_database.db'));
-    
     final db = await DatabaseHelper.instance.database;
-    debugPrint('🟢 تم إعادة إنشاء قاعدة البيانات بنجاح: ${db.path}');
+    debugPrint('Database initialized: ${db.path}');
   } catch (e) {
-    debugPrint('🔴 خطأ أثناء التهيئة: $e');
+    debugPrint('Database initialization failed: $e');
   }
 
   runApp(
