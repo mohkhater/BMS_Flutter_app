@@ -89,7 +89,9 @@ class PosRepository {
       final id = await db.insert(
         'products',
         productData,
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        // Never replace an existing product row: REPLACE can delete the old row
+        // when a unique barcode conflicts, potentially affecting invoice history.
+        conflictAlgorithm: ConflictAlgorithm.abort,
       );
 
       debugPrint('🟢 تم إضافة المنتج بنجاح برقم: $id');
@@ -165,6 +167,13 @@ class PosRepository {
     final db = await _dbHelper.database;
 
     return await db.transaction((txn) async {
+      if (items.isEmpty) {
+        throw ArgumentError('لا يمكن حفظ فاتورة بدون منتجات.');
+      }
+      if (discount < 0 || tax < 0 || total < 0 || paidAmount < total) {
+        throw ArgumentError('بيانات الفاتورة أو المبلغ المدفوع غير صحيحة.');
+      }
+
       final String invoiceNumber = 'INV-${DateTime.now().millisecondsSinceEpoch}';
 
       final invoiceId = await txn.insert('invoices', {
@@ -179,25 +188,49 @@ class PosRepository {
         'created_at': DateTime.now().toIso8601String(),
       });
 
-      for (var item in items) {
-        final int productId = item['product_id'] ?? item['id'];
-        final int quantitySold = item['quantity'];
-        final double unitPrice = (item['unit_price'] ?? item['price'] as num).toDouble();
+      for (final item in items) {
+        final productIdValue = item['product_id'] ?? item['id'];
+        final quantityValue = item['quantity'];
+        final priceValue = item['unit_price'] ?? item['price'];
+        final productId = productIdValue is num
+            ? productIdValue.toInt()
+            : int.tryParse(productIdValue?.toString() ?? '');
+        final quantitySold = quantityValue is num
+            ? quantityValue.toInt()
+            : int.tryParse(quantityValue?.toString() ?? '');
+        final unitPrice = priceValue is num
+            ? priceValue.toDouble()
+            : double.tryParse(priceValue?.toString() ?? '');
+        final productName =
+            (item['product_name'] ?? item['name'])?.toString().trim();
+
+        if (productId == null || productId <= 0 ||
+            quantitySold == null || quantitySold <= 0 ||
+            unitPrice == null || !unitPrice.isFinite || unitPrice < 0 ||
+            productName == null || productName.isEmpty) {
+          throw ArgumentError('أحد أصناف الفاتورة يحتوي على بيانات غير صحيحة.');
+        }
+
+        // Atomic stock guard: the update succeeds only when enough stock exists.
+        // If any line fails, the transaction rolls back the whole invoice.
+        final changedRows = await txn.rawUpdate(
+          'UPDATE products SET quantity = quantity - ? WHERE id = ? AND quantity >= ? AND is_active = 1',
+          [quantitySold, productId, quantitySold],
+        );
+        if (changedRows != 1) {
+          throw StateError(
+            'المخزون غير كافٍ أو المنتج غير موجود/غير فعال (رقم المنتج: $productId).',
+          );
+        }
 
         await txn.insert('invoice_items', {
           'invoice_id': invoiceId,
           'product_id': productId,
-          'product_name': item['product_name'] ?? item['name'],
+          'product_name': productName,
           'unit_price': unitPrice,
           'quantity': quantitySold,
           'total_price': unitPrice * quantitySold,
         });
-
-        await txn.rawUpdate('''
-          UPDATE products 
-          SET quantity = quantity - ? 
-          WHERE id = ?
-        ''', [quantitySold, productId]);
       }
 
       debugPrint('🟢 تم حفظ الفاتورة بنجاح رقم: $invoiceId');
